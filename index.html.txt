@@ -1,0 +1,174 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>StockSense AI</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+
+<style>
+* { box-sizing: border-box; font-family: Arial, sans-serif; }
+body {
+  margin: 0;
+  background: #0d1117;
+  color: #ffffff;
+}
+header {
+  text-align: center;
+  padding: 20px;
+  background: #161b22;
+}
+main {
+  display: flex;
+  justify-content: center;
+  padding: 20px;
+}
+.card {
+  width: 100%;
+  max-width: 420px;
+  background: #161b22;
+  padding: 20px;
+  border-radius: 12px;
+}
+input, button {
+  width: 100%;
+  padding: 12px;
+  font-size: 16px;
+  border-radius: 8px;
+  border: none;
+}
+input { margin-bottom: 10px; }
+button {
+  background: #238636;
+  color: white;
+}
+button:hover { background: #2ea043; }
+.badge {
+  padding: 6px 10px;
+  border-radius: 6px;
+  display: inline-block;
+  margin-top: 8px;
+}
+.low { background: #da3633; }
+.mid { background: #d29922; }
+.high { background: #238636; }
+footer {
+  text-align: center;
+  font-size: 12px;
+  padding: 10px;
+  color: #8b949e;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>🤖 StockSense AI</h1>
+  <p>Educational analysis only — not financial advice</p>
+</header>
+
+<main>
+  <div class="card">
+    <input id="ticker" placeholder="Enter stock ticker (AAPL, TSLA)" />
+    <button onclick="analyzeStock()">Analyze</button>
+    <div id="output"></div>
+  </div>
+</main>
+
+<footer>
+  <p>Data via public market APIs</p>
+</footer>
+
+<script>
+async function analyzeStock() {
+  const ticker = document.getElementById("ticker").value.toUpperCase();
+  const output = document.getElementById("output");
+  output.innerHTML = "🤖 AI analyzing market data...";
+
+  const apiKey = "YOUR_ALPHA_VANTAGE_KEY";
+
+  const overviewURL = `https://www.alphavantage.co/query?function=OVERVIEW&symbol=${ticker}&apikey=${apiKey}`;
+  const priceURL = `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${ticker}&apikey=${apiKey}`;
+
+  try {
+    const [overviewRes, priceRes] = await Promise.all([
+      fetch(overviewURL),
+      fetch(priceURL)
+    ]);
+
+    const overview = await overviewRes.json();
+    const priceData = await priceRes.json();
+
+    if (!overview.Symbol) {
+      output.innerHTML = "❌ Invalid ticker symbol";
+      return;
+    }
+
+    // ===== AI SCORING =====
+    let fundamentals = 0;
+    if (parseFloat(overview.EPS) > 0) fundamentals += 10;
+    if (parseFloat(overview.PERatio) > 0 && parseFloat(overview.PERatio) < 25) fundamentals += 10;
+    if (parseFloat(overview.ProfitMargin) > 0.1) fundamentals += 10;
+    if (parseFloat(overview.MarketCapitalization) > 10000000000) fundamentals += 5;
+
+    let growth = 0;
+    if (parseFloat(overview.QuarterlyRevenueGrowthYOY) > 0.05) growth += 15;
+    if (parseFloat(overview.QuarterlyEarningsGrowthYOY) > 0.05) growth += 10;
+
+    const changePercent = parseFloat(
+      priceData["Global Quote"]["10. change percent"]
+    );
+
+    let momentum = changePercent > 0 ? 20 : 0;
+
+    let risk = 20;
+    if (parseFloat(overview.Beta) > 1.5) risk -= 10;
+
+    const aiScore = Math.min(
+      fundamentals + growth + momentum + risk,
+      100
+    );
+
+    // ===== TREND PREDICTION =====
+    let bullish = 50;
+    let bearish = 50;
+
+    if (changePercent > 2) bullish += 20;
+    else if (changePercent > 0) bullish += 10;
+    else bearish += 15;
+
+    if (parseFloat(overview.Beta) < 1) bullish += 10;
+    if (parseFloat(overview.Beta) > 1.5) bearish += 10;
+
+    bullish = Math.min(bullish, 90);
+    bearish = Math.min(bearish, 90);
+
+    let outlook = bullish > bearish ? "📈 Bullish Trend Likely" : "📉 Bearish Pressure";
+
+    let badge = aiScore >= 75 ? "high" : aiScore >= 55 ? "mid" : "low";
+
+    output.innerHTML = `
+      <h3>${overview.Name} (${overview.Symbol})</h3>
+      <p><strong>AI Score:</strong> ${aiScore}/100</p>
+      <div class="badge ${badge}">${outlook}</div>
+      <p>📈 Bullish Probability: ${bullish}%</p>
+      <p>📉 Bearish Probability: ${bearish}%</p>
+      <p>Sector: ${overview.Sector}</p>
+      <p>Market Cap: ${Number(overview.MarketCapitalization).toLocaleString()}</p>
+      <p>Beta (Risk): ${overview.Beta}</p>
+      <small>Rule-based AI analysis</small>
+    `;
+
+  } catch (err) {
+    output.innerHTML = "⚠️ Error loading market data";
+  }
+}
+</script>
+
+</body>
+</html>
